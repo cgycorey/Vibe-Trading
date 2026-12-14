@@ -11,8 +11,7 @@ Provenance: Scalable publishes the tool *names* and one-line descriptions in
 their own help docs, indexed in issue #1367. The tracker post headlined "26
 tools across 6 categories" and then enumerated 29 names; this map pins the
 NAMES AS LISTED, because a name is what the classification ladder keys on.
-Their argument schemas are not published — see :mod:`mcp` for the (small,
-flagged) wire assumptions that follow from that.
+See :mod:`mcp` for the separately reported read argument schemas.
 
 READ is pinned for the 18 published read tools. WRITE is pinned for the 11
 order-path ones — including ``preview_buy_order`` / ``preview_sell_order``:
