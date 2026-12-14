@@ -350,10 +350,15 @@ def get_quote(
             profile,
             _local_plugin_call(profile, "get_quote", overrides, symbol),
         )
+    arguments = {"symbols": [symbol], "symbol": symbol}
+    if profile.connector == "scalable":
+        from src.trading.connectors.scalable.mcp import portfolio_arguments
+
+        arguments.update(portfolio_arguments(overrides))
     return _call_remote(
         profile,
         "quote",
-        {"symbols": [symbol], "symbol": symbol},
+        arguments,
         interactive_oauth=bool(overrides.get("interactive_oauth", True)),
     )
 

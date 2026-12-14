@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from mcp import types as mcp_types
@@ -243,18 +244,44 @@ def test_generic_operations_map_to_read_tools() -> None:
 
 def test_service_dispatch_reaches_the_scalable_mapping() -> None:
     assert service._remote_tool_name("scalable", "positions") == "get_portfolio_holdings"
-    assert service._remote_arguments("scalable", "positions", {"account_number": "P-1"}) == {"portfolio_id": "P-1"}
+    assert service._remote_arguments("scalable", "positions", {"account_number": "P-1"}) == {"portfolioId": "P-1"}
     assert service._remote_tool_name("scalable", "orders") is None
 
 
 def test_remote_arguments_never_invents_a_portfolio() -> None:
     assert remote_arguments("positions", {}) == {}
     assert remote_arguments("account", {"account_number": "   "}) == {}
-    assert remote_arguments("quote", {"symbol": "IE00B4L5Y983"}) == {"symbols": ["IE00B4L5Y983"]}
-    assert remote_arguments("quote", {"symbols": ["IE00B4L5Y983", "IE00B5BMR087"]}) == {
-        "symbols": ["IE00B4L5Y983", "IE00B5BMR087"]
-    }
-    assert remote_arguments("quote", {}) == {}
+    assert remote_arguments("quote", {"symbol": "IE00B4L5Y983"}) == {"isin": "IE00B4L5Y983"}
+    assert remote_arguments("quote", {"symbols": ["IE00B4L5Y983"], "account": " "}) == {"isin": "IE00B4L5Y983"}
+
+
+@pytest.mark.parametrize("selector", ["account", "account_number", "portfolio_id", "portfolioId"])
+def test_scalable_portfolio_selector(selector: str) -> None:
+    scope = {selector: " P-1 "}
+    for operation in ("account", "positions"):
+        assert remote_arguments(operation, scope) == {"portfolioId": "P-1"}
+    expected = {"isin": "IE00B4L5Y983", "portfolioId": "P-1"}
+    assert remote_arguments("quote", {"symbol": "IE00B4L5Y983", **scope}) == expected
+    assert remote_arguments("quote", expected) == expected
+
+
+def test_scalable_quote_dispatch(monkeypatch: pytest.MonkeyPatch) -> None:
+    profile = profiles.profile_by_id("scalable-live-mcp-readonly")
+    server = MCPServerConfig.model_validate(SCALABLE_MCP_SERVER_SEED)
+    monkeypatch.setattr("src.config.loader.load_agent_config", lambda: Mock(mcp_servers={"scalable": server}))
+    monkeypatch.setattr(registry, "has_cached_oauth_token", lambda *_: True)
+    adapter = Mock()
+    adapter.call_tool.return_value = {"status": "ok"}
+    monkeypatch.setattr("src.tools.mcp.MCPServerAdapter", lambda *_: adapter)
+
+    isin = "IE00B4L5Y983"
+    for args in ({}, {"symbol": "AAPL"}, {"symbols": [isin, "IE00B5BMR087"]}, {"symbol": isin, "isin": "IE00B5BMR087"}):
+        with pytest.raises(ValueError, match="ISIN"):
+            service._call_remote(profile, "quote", args)
+    adapter.call_tool.assert_not_called()
+
+    service.get_quote(isin, profile.id, account="P-1")
+    adapter.call_tool.assert_called_once_with("get_security_quote", {"isin": isin, "portfolioId": "P-1"})
 
 
 # ── Adversarial pass: what an operator could still do, and where it lands ─────
